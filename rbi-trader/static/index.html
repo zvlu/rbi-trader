@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RBI Trader</title>
+<script src="https://unpkg.com/lightweight-charts@4.1.1/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+:root {
+  --bg: #0d1117; --bg2: #161b22; --bg3: #21262d;
+  --border: #30363d; --text: #c9d1d9; --dim: #8b949e;
+  --accent: #00ff88; --red: #f85149; --yellow: #d29922; --blue: #58a6ff;
+  --font: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+}
+body { background: var(--bg); color: var(--text); font-family: var(--font); font-size: 13px; overflow: hidden; }
+a { color: var(--accent); text-decoration: none; }
+
+/* Layout */
+.app { display: grid; grid-template-columns: 220px 1fr 280px; grid-template-rows: 48px 1fr auto; height: 100vh; }
+.topbar { grid-column: 1/-1; background: var(--bg2); border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 16px; gap: 16px; z-index: 10; }
+.sidebar { background: var(--bg2); border-right: 1px solid var(--border); padding: 12px; overflow-y: auto; }
+.main { background: var(--bg); padding: 8px; min-height: 0; position: relative; }
+.rightpanel { background: var(--bg2); border-left: 1px solid var(--border); padding: 12px; overflow-y: auto; }
+.bottom { grid-column: 1/-1; background: var(--bg2); border-top: 1px solid var(--border); padding: 12px; overflow-y: auto; max-height: 280px; min-height: 60px; }
+
+/* Topbar */
+.logo { color: var(--accent); font-size: 16px; font-weight: 700; letter-spacing: 1px; white-space: nowrap; }
+.logo span { color: var(--text); font-weight: 400; }
+.ticker { background: var(--bg3); padding: 4px 12px; border-radius: 4px; font-size: 13px; display: flex; gap: 12px; align-items: center; }
+.ticker .pair { color: var(--dim); font-size: 11px; }
+.ticker .price { color: var(--accent); font-weight: 600; font-size: 14px; }
+.ticker .change { font-size: 11px; }
+.spacer { flex: 1; }
+.btn { background: var(--bg3); color: var(--text); border: 1px solid var(--border); padding: 6px 14px; border-radius: 4px; cursor: pointer; font-family: var(--font); font-size: 12px; transition: all .15s; white-space: nowrap; }
+.btn:hover { border-color: var(--accent); color: var(--accent); }
+.btn:active { transform: scale(0.97); }
+.btn.active, .btn.accent { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+.btn.red { border-color: var(--red); color: var(--red); }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* Sidebar */
+.section-label { color: var(--dim); font-size: 10px; text-transform: uppercase; letter-spacing: 1.5px; margin: 14px 0 6px; display: flex; align-items: center; gap: 6px; }
+.section-label:first-child { margin-top: 0; }
+select, input[type=text], input[type=number] {
+  width: 100%; background: var(--bg3); color: var(--text); border: 1px solid var(--border);
+  padding: 6px 8px; border-radius: 4px; font-family: var(--font); font-size: 12px; margin-bottom: 6px;
+}
+select:focus, input:focus { outline: none; border-color: var(--accent); }
+.interval-btns { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 6px; }
+.interval-btns .btn { padding: 4px 10px; font-size: 11px; flex: 1; text-align: center; }
+.coin-filter { display: flex; gap: 4px; margin-bottom: 6px; flex-wrap: wrap; }
+.coin-filter .btn { padding: 2px 8px; font-size: 10px; }
+.action-btns { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.action-btns .btn { width: 100%; }
+
+/* Signal panel */
+.signal-box { text-align: center; padding: 16px 8px; margin-bottom: 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); }
+.signal-action { font-size: 28px; font-weight: 700; letter-spacing: 2px; }
+.signal-action.buy { color: var(--accent); text-shadow: 0 0 20px rgba(0,255,136,0.3); }
+.signal-action.sell { color: var(--red); text-shadow: 0 0 20px rgba(248,81,73,0.3); }
+.signal-action.hold { color: var(--yellow); }
+.signal-action.error { color: var(--red); font-size: 14px; }
+.metric { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid var(--bg3); }
+.metric:last-child { border-bottom: none; }
+.metric .label { color: var(--dim); font-size: 11px; }
+.metric .value { font-weight: 600; font-size: 12px; }
+
+/* Backtest result section */
+.bt-section { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--border); }
+
+/* Chart */
+#chart { width: 100%; height: 100%; }
+
+/* Bottom */
+.bottom-header { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.bottom-header h3 { font-size: 13px; color: var(--accent); font-weight: 600; }
+.bottom-toggle { cursor: pointer; color: var(--dim); font-size: 11px; }
+.bottom-toggle:hover { color: var(--accent); }
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th { color: var(--dim); text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); font-weight: 500; text-transform: uppercase; font-size: 10px; letter-spacing: 1px; position: sticky; top: 0; background: var(--bg2); }
+td { padding: 5px 8px; border-bottom: 1px solid var(--bg3); }
+tr:hover td { background: var(--bg3); }
+.positive { color: var(--accent); }
+.negative { color: var(--red); }
+
+/* Toast notifications */
+.toast { position: fixed; top: 60px; right: 16px; background: var(--bg3); border: 1px solid var(--border); padding: 10px 16px; border-radius: 6px; font-size: 12px; z-index: 100; animation: slideIn .3s; max-width: 320px; }
+.toast.error { border-color: var(--red); }
+.toast.success { border-color: var(--accent); }
+@keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+
+/* Loading */
+.loading { color: var(--dim); font-style: italic; font-size: 11px; }
+.spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .6s linear infinite; vertical-align: middle; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Status bar */
+.status-bar { position: absolute; bottom: 0; left: 0; right: 0; background: var(--bg2); border-top: 1px solid var(--border); padding: 3px 12px; font-size: 10px; color: var(--dim); display: flex; gap: 16px; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+/* Responsive */
+@media (max-width: 900px) {
+  .app { grid-template-columns: 1fr; grid-template-rows: 48px auto 300px auto auto; }
+  .sidebar { border-right: none; border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .rightpanel { border-left: none; border-top: 1px solid var(--border); }
+  .section-label { margin: 4px 0; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Top Bar -->
+  <div class="topbar">
+    <div class="logo">RBI <span>TRADER</span></div>
+    <div class="ticker">
+      <span class="pair" id="tickerPair">BTC-PERP</span>
+      <span class="price" id="btcPrice">--</span>
+    </div>
+    <div class="spacer"></div>
+    <span id="connStatus" style="color:var(--dim);font-size:11px"></span>
+    <button class="btn" id="walletBtn" onclick="connectWallet()">Connect Wallet</button>
+  </div>
+
+  <!-- Left Sidebar -->
+  <div class="sidebar">
+    <div class="section-label">Coin</div>
+    <div class="coin-filter" id="coinFilter">
+      <button class="btn active" data-cat="all" onclick="filterCoins('all',this)">All</button>
+      <button class="btn" data-cat="top" onclick="filterCoins('top',this)">Top</button>
+      <button class="btn" data-cat="meme" onclick="filterCoins('meme',this)">Meme</button>
+      <button class="btn" data-cat="sol" onclick="filterCoins('sol',this)">SOL</button>
+      <button class="btn" data-cat="defi" onclick="filterCoins('defi',this)">DeFi</button>
+    </div>
+    <input type="text" id="coinSearch" placeholder="Search coin..." oninput="searchCoin(this.value)">
+    <select id="coinSelect" onchange="onCoinChange()"><option>BTC</option></select>
+
+    <div class="section-label">Interval</div>
+    <div class="interval-btns" id="intervalBtns">
+      <button class="btn" data-iv="1h">1H</button>
+      <button class="btn active" data-iv="4h">4H</button>
+      <button class="btn" data-iv="6h">6H</button>
+      <button class="btn" data-iv="1d">1D</button>
+    </div>
+
+    <div class="section-label">Strategy</div>
+    <select id="strategySelect"></select>
+
+    <div class="section-label">Lookback (days)</div>
+    <input type="number" id="daysInput" value="90" min="7" max="730">
+
+    <div class="action-btns">
+      <button class="btn" onclick="loadChart()">&#9655; Load Chart</button>
+      <button class="btn" onclick="getSignal()">&#9889; Get Signal</button>
+      <button class="btn" onclick="runBacktest()">&#9881; Backtest</button>
+      <button class="btn" onclick="runOptimize()">&#10024; Optimize</button>
+    </div>
+  </div>
+
+  <!-- Main Chart -->
+  <div class="main">
+    <div id="chart"></div>
+    <div class="status-bar">
+      <span id="statusConn">Source: Hyperliquid</span>
+      <span id="statusCandles">Candles: --</span>
+      <span id="statusRange">Range: --</span>
+    </div>
+  </div>
+
+  <!-- Right Panel -->
+  <div class="rightpanel">
+    <div class="section-label">Signal</div>
+    <div class="signal-box" id="signalBox">
+      <div class="signal-action hold" id="signalAction">--</div>
+      <div style="color:var(--dim);font-size:11px;margin-top:4px" id="signalTime"></div>
+    </div>
+
+    <div class="section-label">Live Metrics</div>
+    <div id="metrics">
+      <div class="metric"><span class="label">Price</span><span class="value" id="mPrice">--</span></div>
+      <div class="metric"><span class="label">RSI (14)</span><span class="value" id="mRSI">--</span></div>
+      <div class="metric"><span class="label">EMA 9</span><span class="value" id="mEMA9">--</span></div>
+      <div class="metric"><span class="label">EMA 21</span><span class="value" id="mEMA21">--</span></div>
+    </div>
+
+    <div class="bt-section">
+      <div class="section-label">Backtest Result</div>
+      <div id="btResult">
+        <div class="metric"><span class="label">Return</span><span class="value" id="brReturn">--</span></div>
+        <div class="metric"><span class="label">Buy & Hold</span><span class="value" id="brBH">--</span></div>
+        <div class="metric"><span class="label">Max Drawdown</span><span class="value" id="brDD">--</span></div>
+        <div class="metric"><span class="label">Trades</span><span class="value" id="brTrades">--</span></div>
+        <div class="metric"><span class="label">Win Rate</span><span class="value" id="brWin">--</span></div>
+        <div class="metric"><span class="label">Sharpe Ratio</span><span class="value" id="brSharpe">--</span></div>
+        <div class="metric"><span class="label">Final Equity</span><span class="value" id="brEquity">--</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom -->
+  <div class="bottom" id="bottomPanel">
+    <div class="bottom-header">
+      <h3>Strategy Comparison</h3>
+      <button class="btn" id="compareBtn" onclick="compareAll()">Compare All</button>
+      <span class="loading" id="bottomLoading" style="display:none"><span class="spinner"></span> Running...</span>
+      <div class="spacer"></div>
+      <span class="bottom-toggle" onclick="toggleBottom()">[ minimize ]</span>
+    </div>
+    <table id="compareTable">
+      <thead><tr><th>Strategy</th><th>Return %</th><th>Buy&Hold %</th><th>Max DD %</th><th>Trades</th><th>Win Rate</th><th>Sharpe</th><th>Equity</th></tr></thead>
+      <tbody id="compareBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<div id="toastContainer"></div>
+
+<script>
+const API = '';
+let chart, candleSeries, volumeSeries;
+let selectedInterval = '4h';
+let allCoins = [];
+
+// Coin categories
+const COIN_CATS = {
+  top: ['BTC','ETH','SOL','BNB','XRP','ADA','AVAX','DOT','MATIC','LINK','ATOM','UNI','LTC','NEAR','APT','SUI','SEI','TIA','INJ'],
+  meme: ['DOGE','SHIB','PEPE','WIF','BONK','FLOKI','MEME','MYRO','POPCAT','MEW','PENGU','FARTCOIN','TRUMP','MELANIA','GOAT','PNUT','BRETT'],
+  sol: ['SOL','JUP','JTO','PYTH','TNSR','W','RENDER','HNT','BONK','WIF','FARTCOIN','POPCAT','MEW','TRUMP','MELANIA','AI16Z','GRIFFAIN','ZEREBRO','ORCA','MNDE'],
+  defi: ['UNI','AAVE','MKR','COMP','CRV','SUSHI','LINK','SNX','DYDX','GMX','PENDLE','JUP','ONDO','HYPE'],
+};
+
+// ── Toast ────────────────────────────────────────────────
+function toast(msg, type='info') {
+  const el = document.createElement('div');
+  el.className = 'toast ' + type;
+  el.textContent = msg;
+  document.getElementById('toastContainer').appendChild(el);
+  setTimeout(()=>el.remove(), 4000);
+}
+
+// ── Format helpers ───────────────────────────────────────
+function fmtPrice(p) {
+  if (p == null) return '--';
+  const n = Number(p);
+  if (n >= 1) return '$'+n.toLocaleString(undefined,{minimumFractionDigits:2, maximumFractionDigits:2});
+  if (n >= 0.001) return '$'+n.toFixed(6);
+  return '$'+n.toFixed(8);
+}
+function fmtPct(v) { return v != null ? v+'%' : '--'; }
+function pctClass(v) { return v >= 0 ? 'positive' : 'negative'; }
+
+// ── Init ─────────────────────────────────────────────────
+async function init() {
+  try {
+    const r = await fetch(API+'/api/strategies');
+    const d = await r.json();
+    const sel = document.getElementById('strategySelect');
+    d.strategies.forEach(s => { const o = document.createElement('option'); o.value=s; o.textContent=s.replace(/_/g,' '); sel.appendChild(o); });
+  } catch(e) { toast('Failed to load strategies','error'); }
+
+  try {
+    const cr = await fetch(API+'/api/coins');
+    const cd = await cr.json();
+    allCoins = cd.coins || [];
+    populateCoins(allCoins);
+  } catch(e) { toast('Failed to load coins','error'); }
+
+  document.querySelectorAll('#intervalBtns .btn').forEach(b => {
+    b.onclick = () => {
+      document.querySelectorAll('#intervalBtns .btn').forEach(x=>x.classList.remove('active'));
+      b.classList.add('active');
+      selectedInterval = b.dataset.iv;
+    };
+  });
+
+  initChart();
+  loadChart();
+  updatePrice();
+  setInterval(updatePrice, 10000);
+}
+
+function populateCoins(coins) {
+  const cs = document.getElementById('coinSelect');
+  const prev = cs.value;
+  cs.innerHTML = '';
+  coins.forEach(c => { const o = document.createElement('option'); o.value=c; o.textContent=c; cs.appendChild(o); });
+  if (coins.includes(prev)) cs.value = prev;
+  else if (coins.includes('BTC')) cs.value = 'BTC';
+}
+
+function filterCoins(cat, btn) {
+  document.querySelectorAll('#coinFilter .btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  if (cat === 'all') { populateCoins(allCoins); return; }
+  const filtered = COIN_CATS[cat] ? allCoins.filter(c => COIN_CATS[cat].includes(c)) : allCoins;
+  populateCoins(filtered);
+}
+
+function searchCoin(q) {
+  if (!q) { populateCoins(allCoins); return; }
+  const filtered = allCoins.filter(c => c.toLowerCase().includes(q.toLowerCase()));
+  populateCoins(filtered);
+}
+
+function onCoinChange() {
+  const coin = document.getElementById('coinSelect').value;
+  document.getElementById('tickerPair').textContent = coin+'-PERP';
+  updatePrice();
+}
+
+// ── Chart ────────────────────────────────────────────────
+function initChart() {
+  const container = document.getElementById('chart');
+  chart = LightweightCharts.createChart(container, {
+    width: container.clientWidth, height: container.clientHeight - 24,
+    layout: { background: { color: '#0d1117' }, textColor: '#8b949e' },
+    grid: { vertLines: { color: '#161b22' }, horzLines: { color: '#161b22' } },
+    crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+    rightPriceScale: { borderColor: '#30363d' },
+    timeScale: { borderColor: '#30363d', timeVisible: true },
+  });
+  candleSeries = chart.addCandlestickSeries({
+    upColor: '#00ff88', downColor: '#f85149', borderUpColor: '#00ff88', borderDownColor: '#f85149',
+    wickUpColor: '#00ff88', wickDownColor: '#f85149',
+  });
+  volumeSeries = chart.addHistogramSeries({
+    color: '#30363d', priceFormat: { type: 'volume' }, priceScaleId: '',
+  });
+  volumeSeries.priceScale().applyOptions({ scaleMargins: { top: 0.85, bottom: 0 } });
+  new ResizeObserver(()=>{ chart.applyOptions({ width: container.clientWidth, height: container.clientHeight - 24 }); }).observe(container);
+}
+
+async function loadChart() {
+  const coin = document.getElementById('coinSelect').value;
+  const days = document.getElementById('daysInput').value;
+  document.getElementById('statusCandles').textContent = 'Loading...';
+  try {
+    const r = await fetch(`${API}/api/candles/${coin}/${selectedInterval}?days=${days}`);
+    const d = await r.json();
+    if (d.error) { toast('Chart: '+d.error,'error'); return; }
+    candleSeries.setData(d.candles.map(c=>({time:c.time,open:c.open,high:c.high,low:c.low,close:c.close})));
+    volumeSeries.setData(d.candles.map(c=>({time:c.time,value:c.volume,color:c.close>=c.open?'rgba(0,255,136,0.15)':'rgba(248,81,73,0.15)'})));
+    chart.timeScale().fitContent();
+    document.getElementById('statusCandles').textContent = `Candles: ${d.count}`;
+    const first = new Date(d.candles[0].time*1000).toLocaleDateString();
+    const last = new Date(d.candles[d.candles.length-1].time*1000).toLocaleDateString();
+    document.getElementById('statusRange').textContent = `Range: ${first} - ${last}`;
+    document.getElementById('tickerPair').textContent = coin+'-PERP';
+  } catch(e) { toast('Failed to load chart','error'); }
+}
+
+async function updatePrice() {
+  const coin = document.getElementById('coinSelect').value;
+  try {
+    const r = await fetch(API+'/api/price/'+coin);
+    const d = await r.json();
+    document.getElementById('btcPrice').textContent = fmtPrice(d.price);
+  } catch(e) {}
+}
+
+// ── Signal ───────────────────────────────────────────────
+async function getSignal() {
+  const coin = document.getElementById('coinSelect').value;
+  const strat = document.getElementById('strategySelect').value;
+  const el = document.getElementById('signalAction');
+  el.textContent = '...'; el.className = 'signal-action hold';
+  try {
+    const r = await fetch(`${API}/api/signal/${coin}/${strat}`);
+    const d = await r.json();
+    if (d.error) { el.textContent = 'ERROR'; el.className = 'signal-action error'; toast(d.error,'error'); return; }
+    const action = (d.action||'hold').toLowerCase();
+    el.textContent = action.toUpperCase();
+    el.className = 'signal-action '+action;
+    document.getElementById('signalTime').textContent = d.time||'';
+    document.getElementById('mPrice').textContent = fmtPrice(d.price);
+    document.getElementById('mRSI').textContent = d.rsi ? d.rsi.toFixed(1) : '--';
+    document.getElementById('mEMA9').textContent = fmtPrice(d.ema_9);
+    document.getElementById('mEMA21').textContent = fmtPrice(d.ema_21);
+  } catch(e) { el.textContent='ERROR'; el.className='signal-action error'; toast('Signal fetch failed','error'); }
+}
+
+// ── Backtest ─────────────────────────────────────────────
+async function runBacktest() {
+  const coin = document.getElementById('coinSelect').value;
+  const strat = document.getElementById('strategySelect').value;
+  const days = document.getElementById('daysInput').value;
+  setBtFields('...');
+  try {
+    const r = await fetch(`${API}/api/backtest/${strat}/${coin}/${selectedInterval}?days=${days}`);
+    const d = await r.json();
+    if(d.error) { setBtFields('--'); toast('Backtest: '+d.error,'error'); return; }
+    setEl('brReturn', fmtPct(d.return_pct), pctClass(d.return_pct));
+    setEl('brBH', fmtPct(d.buy_hold_pct), pctClass(d.buy_hold_pct));
+    setEl('brDD', fmtPct(d.max_drawdown_pct), 'negative');
+    setEl('brTrades', d.trades);
+    setEl('brWin', fmtPct(d.win_rate_pct));
+    setEl('brSharpe', d.sharpe != null ? d.sharpe.toString() : 'N/A');
+    setEl('brEquity', '$'+Number(d.equity_final).toLocaleString());
+    toast(`Backtest complete: ${d.return_pct}% return, ${d.trades} trades`, d.return_pct >= 0 ? 'success' : 'error');
+  } catch(e) { setBtFields('--'); toast('Backtest failed','error'); }
+}
+
+function setEl(id, text, cls) {
+  const el = document.getElementById(id);
+  el.textContent = text;
+  if (cls) el.className = 'value '+cls;
+}
+
+function setBtFields(v) { ['brReturn','brBH','brDD','brTrades','brWin','brSharpe','brEquity'].forEach(id=>{ document.getElementById(id).textContent=v; document.getElementById(id).className='value'; }); }
+
+// ── Optimize ─────────────────────────────────────────────
+async function runOptimize() {
+  const coin = document.getElementById('coinSelect').value;
+  const strat = document.getElementById('strategySelect').value;
+  const days = document.getElementById('daysInput').value;
+  setBtFields('Optimizing...');
+  toast('Optimizing '+strat+'... this may take a moment');
+  try {
+    const r = await fetch(`${API}/api/optimize/${strat}/${coin}/${selectedInterval}?days=${days}`);
+    const d = await r.json();
+    if(d.error) { setBtFields('--'); toast('Optimize: '+d.error,'error'); return; }
+    setEl('brReturn', fmtPct(d.return_pct), pctClass(d.return_pct));
+    setEl('brBH', 'OPTIMIZED', 'positive');
+    setEl('brDD', fmtPct(d.max_drawdown_pct), 'negative');
+    setEl('brTrades', d.trades);
+    setEl('brWin', fmtPct(d.win_rate_pct));
+    setEl('brSharpe', d.sharpe != null ? d.sharpe.toString() : 'N/A');
+    setEl('brEquity', '$'+Number(d.equity_final).toLocaleString());
+    // Show best params as toast
+    const params = Object.entries(d.best_params||{}).map(([k,v])=>`${k}: ${v}`).join(', ');
+    toast('Best params: '+params, 'success');
+  } catch(e) { setBtFields('--'); toast('Optimize failed','error'); }
+}
+
+// ── Compare ──────────────────────────────────────────────
+async function compareAll() {
+  const coin = document.getElementById('coinSelect').value;
+  const days = document.getElementById('daysInput').value;
+  const body = document.getElementById('compareBody');
+  const loading = document.getElementById('bottomLoading');
+  const btn = document.getElementById('compareBtn');
+  body.innerHTML = ''; loading.style.display = 'inline'; btn.disabled = true;
+  
+  try {
+    const sr = await fetch(API+'/api/strategies');
+    const sd = await sr.json();
+    for (const strat of sd.strategies) {
+      try {
+        const r = await fetch(`${API}/api/backtest/${strat}/${coin}/${selectedInterval}?days=${days}`);
+        const d = await r.json();
+        if(d.error) {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `<td>${strat.replace(/_/g,' ')}</td><td colspan="7" style="color:var(--dim)">Error: ${d.error}</td>`;
+          body.appendChild(tr);
+          continue;
+        }
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${strat.replace(/_/g,' ')}</td>
+          <td class="${pctClass(d.return_pct)}">${d.return_pct}%</td>
+          <td class="${pctClass(d.buy_hold_pct)}">${d.buy_hold_pct}%</td>
+          <td class="negative">${d.max_drawdown_pct}%</td>
+          <td>${d.trades}</td>
+          <td>${d.win_rate_pct != null ? d.win_rate_pct+'%' : '--'}</td>
+          <td>${d.sharpe||'N/A'}</td>
+          <td>$${Number(d.equity_final).toLocaleString()}</td>`;
+        body.appendChild(tr);
+      } catch(e) {}
+    }
+  } catch(e) { toast('Compare failed','error'); }
+  
+  loading.style.display = 'none'; btn.disabled = false;
+}
+
+// ── Wallet ───────────────────────────────────────────────
+function connectWallet() {
+  const key = prompt('Enter private key (testnet recommended).\nStored locally only, never sent externally.');
+  if(!key) return;
+  fetch(API+'/api/wallet/connect', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({private_key:key}) })
+    .then(r=>r.json()).then(d=>{
+      if(d.address) {
+        document.getElementById('walletBtn').textContent=d.address.slice(0,6)+'...'+d.address.slice(-4);
+        document.getElementById('walletBtn').classList.add('accent');
+        document.getElementById('connStatus').textContent='Connected';
+        toast('Wallet connected: '+d.address.slice(0,10)+'...','success');
+      } else { toast(d.error||'Connection failed','error'); }
+    }).catch(()=>toast('Wallet connection failed','error'));
+}
+
+// ── Bottom toggle ────────────────────────────────────────
+let bottomOpen = true;
+function toggleBottom() {
+  const panel = document.getElementById('bottomPanel');
+  const table = document.getElementById('compareTable');
+  bottomOpen = !bottomOpen;
+  table.style.display = bottomOpen ? '' : 'none';
+  panel.style.maxHeight = bottomOpen ? '280px' : '40px';
+  panel.style.minHeight = bottomOpen ? '60px' : '40px';
+}
+
+init();
+</script>
+</body>
+</html>
